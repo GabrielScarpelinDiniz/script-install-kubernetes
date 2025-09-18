@@ -212,18 +212,18 @@ EOF
   echo "Gerando token para kotlin-client..."
   sleep 20
   echo "Obtendo endpoint..."
-  ENDPOINT=\$(kubectl config view --minify -o jsonpath='{.clusters[0].cluster.server}')
+  ENDPOINT=$(kubectl config view --minify -o jsonpath='{.clusters[0].cluster.server}')
   echo "Obtendo CA..."
-  CA=\$(kubectl config view --raw --minify -o jsonpath='{.clusters[0].cluster.certificate-authority-data}')
-  TOKEN=\$(kubectl create token kotlin-client --duration=87660h -n default 2>/dev/null | tr -d '\n')
+  CA=$(kubectl config view --raw --minify -o jsonpath='{.clusters[0].cluster.certificate-authority-data}')
+  TOKEN=$(kubectl create token kotlin-client --duration=87660h -n default 2>/dev/null | tr -d '\n')
   sudo tee /home/ubuntu/cluster-commands/kotlin-client.conf > /dev/null <<EOF
 apiVersion: v1
 kind: Config
 clusters:
 - name: kubeadm-cluster
   cluster:
-    server: \$ENDPOINT
-    certificate-authority-data: \$CA
+    server: $ENDPOINT
+    certificate-authority-data: $CA
 contexts:
 - name: kotlin-client-context
   context:
@@ -233,7 +233,7 @@ current-context: kotlin-client-context
 users:
 - name: kotlin-client
   user:
-    token: \$TOKEN
+    token: $TOKEN
 EOF
   cat /home/ubuntu/cluster-commands/kotlin-client.conf
   sleep 5
