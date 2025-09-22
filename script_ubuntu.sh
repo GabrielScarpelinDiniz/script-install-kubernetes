@@ -1,6 +1,74 @@
 #!/bin/bash
 export KUBECONFIG=/home/ubuntu/.kube/config
 trap 'echo "Xiiiii, erro na linha $LINENO"; exit 1' ERR
+
+install_flannel() {
+  if ! kubectl get daemonset -n kube-flannel kube-flannel-ds &>/dev/null; then
+    echo "Instalando Flannel CNI..."
+    kubectl apply -f https://raw.githubusercontent.com/flannel-io/flannel/master/Documentation/kube-flannel.yml
+    
+    # Wait for the namespace and daemonset to be created
+    echo "Aguardando namespace e DaemonSet do Flannel serem criados..."
+    for i in {1..60}; do
+      if kubectl get daemonset -n kube-flannel kube-flannel-ds &>/dev/null; then
+        echo "DaemonSet do Flannel criado com sucesso."
+        break
+      fi
+      echo "Tentativa $i/60: Aguardando DaemonSet ser criado..."
+      sleep 5
+    done
+    
+    # Check if daemonset was created
+    if ! kubectl get daemonset -n kube-flannel kube-flannel-ds &>/dev/null; then
+      echo "Erro: DaemonSet do Flannel não foi criado. Verificando recursos..."
+      kubectl get all -n kube-flannel
+      exit 1
+    fi
+    
+    # Wait for flannel pods to be scheduled (not necessarily ready yet)
+    echo "Aguardando pods do Flannel serem agendados..."
+    for i in {1..60}; do
+      FLANNEL_PODS=$(kubectl get pods -n kube-flannel -l app=flannel --no-headers 2>/dev/null | wc -l)
+      if [ "$FLANNEL_PODS" -gt 0 ]; then
+        echo "Pods do Flannel foram agendados."
+        break
+      fi
+      echo "Tentativa $i/60: Aguardando pods serem agendados..."
+      kubectl get pods -n kube-flannel 2>/dev/null || echo "Namespace ainda não acessível"
+      sleep 10
+    done
+    
+    # Now wait for at least one flannel pod to be running and ready
+    echo "Aguardando pelo menos um pod do Flannel ficar pronto..."
+    for i in {1..60}; do
+      READY_PODS=$(kubectl get pods -n kube-flannel -l app=flannel --field-selector=status.phase=Running --no-headers 2>/dev/null | grep -c " 1/1 " || echo "0")
+      if [ "$READY_PODS" -gt 0 ]; then
+        echo "Flannel pod está pronto e funcionando."
+        break
+      fi
+      echo "Tentativa $i/60: Aguardando pods ficarem prontos..."
+      kubectl get pods -n kube-flannel -l app=flannel 2>/dev/null || echo "Pods ainda não disponíveis"
+      sleep 10
+    done
+    
+    # Final verification
+    echo "Verificação final do Flannel..."
+    kubectl get nodes -o wide
+    kubectl get pods -n kube-flannel
+    kubectl get daemonset -n kube-flannel
+    
+    # Check if network is working
+    READY_PODS=$(kubectl get pods -n kube-flannel -l app=flannel --field-selector=status.phase=Running --no-headers 2>/dev/null | grep -c " 1/1 " || echo "0")
+    if [ "$READY_PODS" -gt 0 ]; then
+      echo "Flannel instalado com sucesso."
+    else
+      echo "Aviso: Flannel foi instalado mas pode ainda estar inicializando."
+    fi
+  else
+    echo "Flannel já está instalado."
+  fi
+}
+
 install_metrics_server() {
   if ! kubectl get deployment metrics-server -n kube-system &>/dev/null; then
     kubectl apply -f https://github.com/kubernetes-sigs/metrics-server/releases/latest/download/components.yaml
@@ -273,7 +341,7 @@ verify_cluster_health() {
   
   echo "Cluster está saudável."
 }
-
+install_flannel
 install_metrics_server
 install_ingress
 install_dashboard
