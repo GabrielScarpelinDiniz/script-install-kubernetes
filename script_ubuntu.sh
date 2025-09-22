@@ -1,13 +1,6 @@
 #!/bin/bash
 export KUBECONFIG=/home/ubuntu/.kube/config
 trap 'echo "Xiiiii, erro na linha $LINENO"; exit 1' ERR
-install_flannel() {
-  if ! kubectl get daemonset -n kube-flannel kube-flannel &>/dev/null; then
-    kubectl apply -f https://raw.githubusercontent.com/flannel-io/flannel/master/Documentation/kube-flannel.yml
-    echo "Flannel instalado com sucesso. Vamos aguardar um pouco..."
-    sleep 210
-  fi
-}
 install_metrics_server() {
   if ! kubectl get deployment metrics-server -n kube-system &>/dev/null; then
     kubectl apply -f https://github.com/kubernetes-sigs/metrics-server/releases/latest/download/components.yaml
@@ -268,10 +261,23 @@ install_cluster_autoscaler() {
   ' cluster-autoscaler-autodiscover.yaml
   sleep 10
 }
-install_flannel
+
+verify_cluster_health() {
+  echo "Verificando saúde do cluster..."
+  
+  # Aguarda CoreDNS estar pronto
+  kubectl wait --for=condition=ready pod -l k8s-app=kube-dns -n kube-system --timeout=300s
+  
+  # Testa resolução DNS
+  kubectl run test-dns --image=busybox --restart=Never --rm -i --tty -- nslookup kubernetes.default
+  
+  echo "Cluster está saudável."
+}
+
 install_metrics_server
 install_ingress
 install_dashboard
 install_prometheus_and_grafana
 install_cluster_autoscaler
 configure_kotlin_client
+verify_cluster_health
